@@ -1,0 +1,49 @@
+---
+description: Type hints, mypy strict mode, and dependency/package management (uv, pyproject.toml) conventions for Python projects.
+globs: ["**/*.py", "**/pyproject.toml"]
+alwaysApply: false
+---
+
+# Python Typing & Packaging Standards
+
+## Type hints
+- Type hints are expected on all new production code — function signatures (params and return types) at minimum; local variable annotations only where inference isn't obvious.
+- Use `mypy` in strict mode as the baseline for production code:
+
+```toml
+[tool.mypy]
+strict = true
+python_version = "3.12"
+warn_unused_ignores = true
+warn_redundant_casts = true
+```
+
+- Prefer built-in generics (`list[str]`, `dict[str, int]`) over `typing.List`/`typing.Dict` — this has been standard since Python 3.9+.
+- Use `X | None` instead of `Optional[X]` for new code (PEP 604 syntax).
+- For data containers, prefer `dataclasses` or `pydantic` models over plain dicts once a shape is used in more than one place — this gives you validation and IDE support for free.
+
+## Dependency management and packaging
+- `pyproject.toml` is the single source of truth for project metadata and dependencies — do not maintain a parallel `setup.py`/`requirements.txt` unless the project has a specific reason to (e.g. locked deployment tooling).
+- Use `uv` (or `poetry` if the project already standardizes on it) for dependency resolution and virtual environment management — both are faster and more reproducible than raw `pip` + `requirements.txt`.
+- Pin exact versions in a lockfile (`uv.lock` / `poetry.lock`) for applications; use loose version ranges in `pyproject.toml` only for libraries meant to be installed by others.
+- Separate dependency groups: `dependencies` for runtime, `[dependency-groups.dev]` (or `[tool.poetry.group.dev]`) for test/lint tooling — don't ship dev tools in the production install.
+
+## Project scaffold for a new Python package
+```
+project/
+  pyproject.toml
+  src/
+    package_name/
+      __init__.py
+  tests/
+    conftest.py
+  README.md
+  .pre-commit-config.yaml
+```
+
+## Security
+- Run `pip-audit` (or `uv pip audit`) in CI to catch known-vulnerable dependencies on every push — this should be a standard CI step, not an occasional manual check.
+- Never commit secrets/API keys into the repo, even in test fixtures — use environment variables or a `.env` file that's gitignored, loaded via `python-dotenv` or the framework's native config.
+
+## Review checklist
+When reviewing a new Python project or dependency change: confirm `pyproject.toml` exists and is the single config source, check that a lockfile is committed for applications, verify type hints exist on public interfaces, and confirm no secrets are hardcoded.

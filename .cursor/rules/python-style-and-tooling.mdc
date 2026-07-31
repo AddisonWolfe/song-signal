@@ -1,0 +1,61 @@
+---
+description: Python code style, formatting, and linting conventions (Ruff, pyproject.toml, pre-commit). Apply when writing, editing, or reviewing any Python file.
+globs: ["**/*.py"]
+alwaysApply: false
+---
+
+# Python Style & Tooling Standards
+
+## Core rule
+Ruff is the single tool for linting AND formatting. Do not suggest Black, Flake8, isort, or pyupgrade as separate tools — Ruff has absorbed their rule sets and is the 2026 default. Only reach for a separate tool if the project's existing config already uses one and migrating is out of scope.
+
+## Formatting
+- 4 spaces per indentation level, never tabs.
+- Line length: 88 characters (Ruff/Black default) unless the project's `pyproject.toml` specifies otherwise — check for one before assuming.
+- Double quotes for strings unless the file already uses single quotes consistently.
+- Trailing commas in multi-line collections/calls so diffs stay clean.
+
+## Naming
+- `snake_case` for functions, variables, and modules.
+- `PascalCase` for classes.
+- `UPPER_SNAKE_CASE` for module-level constants.
+- Descriptive names over abbreviations — `user_count` not `uc`. Single-letter names only for trivial loop counters or well-known math variables.
+
+## Project configuration
+All linting/formatting rules live in `pyproject.toml`, not scattered config files (`.flake8`, `setup.cfg`, etc.). Baseline config to recommend for a project that doesn't have one yet:
+
+```toml
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C90"]
+ignore = []
+
+[tool.ruff.format]
+quote-style = "double"
+```
+
+Wire Ruff into a pre-commit hook so style issues never reach a PR:
+
+```yaml
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.0
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+```
+
+## Structural conventions
+- One reason to change per module/class/function (single responsibility).
+- Prefer composition over deep inheritance hierarchies.
+- Avoid mutable default arguments (`def f(x, items=[])` is a bug waiting to happen — use `None` and initialize inside the function).
+- Use f-strings for interpolation, never `%`-formatting or `.format()` in new code.
+- Use `pathlib.Path` instead of `os.path` string manipulation in new code.
+- Context managers (`with`) for anything that acquires a resource (files, locks, connections).
+
+## Review checklist
+When reviewing or writing Python code, check for: unused imports/variables, bare `except:` clauses (always catch specific exceptions), inconsistent quote style, missing docstrings on public functions/classes, and any use of `eval`/`exec` on untrusted input.

@@ -1,0 +1,54 @@
+---
+description: pytest conventions - fixtures, parametrization, async testing, CI integration. Apply when writing or reviewing tests.
+globs: ["**/test_*.py", "**/*_test.py", "**/tests/**/*.py", "**/conftest.py"]
+alwaysApply: false
+---
+
+# Python Testing Standards (pytest)
+
+## Core rule
+pytest is the standard test runner — do not suggest `unittest` for new projects unless the codebase already commits to it.
+
+## Project layout
+- Use a `src/` layout: application code in `src/<package>/`, tests in a separate top-level `tests/` directory mirroring the package structure.
+- Configure pytest in `pyproject.toml`, not a separate `pytest.ini`:
+
+```toml
+[tool.pytest.ini_options]
+addopts = "--strict-markers --cov=src --cov-report=term-missing"
+testpaths = ["tests"]
+markers = [
+    "slow: marks tests as slow-running",
+    "integration: marks tests that hit external systems",
+]
+```
+
+## Fixtures
+- Centralize shared fixtures in `conftest.py` at the appropriate directory level (don't redefine the same fixture in multiple test files).
+- Choose fixture scope deliberately: `function` (default) for isolation, `module`/`session` only when setup is expensive and truly shareable (e.g., a spun-up test database).
+- Fixtures should do one thing — a `db_session` fixture shouldn't also seed unrelated test data; compose smaller fixtures instead.
+
+## Test structure
+- Follow Arrange-Act-Assert in every test body, with blank lines separating the three sections for readability.
+- One logical assertion focus per test — multiple `assert` statements are fine if they're checking facets of the same outcome, not unrelated behaviors.
+- Use `pytest.mark.parametrize` to collapse near-duplicate tests that only differ by input/output values — don't copy-paste a test five times for five inputs.
+- Name tests descriptively: `test_<unit>_<scenario>_<expected_outcome>`, e.g. `test_create_user_with_duplicate_email_raises_validation_error`.
+
+## Mocking and isolation
+- Use `pytest-mock`'s `mocker` fixture over raw `unittest.mock.patch` context managers for readability.
+- Mock at the boundary (network calls, external APIs, filesystem) — don't mock your own business logic just to make a test pass.
+- Tests must be independent and order-independent; no test should depend on another test having run first.
+
+## Async code
+- If the codebase uses `async`/`await`, install `pytest-asyncio` and set `asyncio_mode = "auto"` in config so tests don't need `@pytest.mark.asyncio` on every function.
+
+## Property-based testing
+- For functions with a large or fuzzy input space (parsers, validators, data transforms), suggest Hypothesis instead of hand-writing edge cases: define the shape of valid input and let it search for failures.
+
+## Coverage and CI
+- Install `pytest-cov` and `pytest-xdist` (parallel test runs) as standard dev dependencies.
+- A single command (`pytest` or a `make test` wrapper) should run the full suite — don't require multiple manual steps.
+- Target meaningful coverage on business logic, not 100% coverage as a vanity metric — flag untested error-handling branches and edge cases specifically, not just raw percentage.
+
+## Review checklist
+When reviewing tests: check for tests that assert on implementation details rather than behavior, missing negative/error-path tests, and fixtures with broader scope than necessary (which can leak state between tests).

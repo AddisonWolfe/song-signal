@@ -1,0 +1,36 @@
+---
+description: Django REST Framework conventions for serializers, viewsets, auth, permissions, and API design. Apply when building or reviewing REST API endpoints in Django.
+globs: ["**/serializers.py", "**/views.py", "**/viewsets.py", "**/permissions.py"]
+alwaysApply: false
+---
+
+# Django REST Framework (DRF) Standards
+
+## Serializers
+- Use `ModelSerializer` by default; drop to plain `Serializer` only when the payload doesn't map cleanly to one model.
+- Put validation logic on the serializer (`validate_<field>`, `validate()`) for user-facing error messages, and back it up with database constraints for data integrity — don't rely on serializer validation alone.
+- Keep serializers focused: a `UserListSerializer` (lightweight, for lists) separate from `UserDetailSerializer` (full fields, for detail views) rather than one serializer with conditional fields.
+- Use `SerializerMethodField` sparingly — it can't be used for writes and often signals logic that belongs in a model property instead.
+
+## Views and viewsets
+- Use `ModelViewSet` for standard CRUD resources; drop to `APIView` or a plain function-based view only for genuinely custom, non-resource-shaped endpoints (e.g., a bulk action or webhook).
+- Wire viewsets through a `DefaultRouter` rather than manually listing every URL pattern — keeps routing consistent and reduces boilerplate.
+- Every queryset in a view/viewset should use `select_related`/`prefetch_related` where the serializer touches related objects — this is the single most common DRF performance bug.
+
+## Authentication & permissions
+- Explicit `permission_classes` on every view/viewset — never rely on a project-wide default of `AllowAny`. Default should be `IsAuthenticated` unless the endpoint is intentionally public.
+- Use JWT (via `djangorestframework-simplejwt`) or session auth depending on client type (mobile/SPA → JWT; server-rendered/same-origin → session auth with CSRF). Token auth (DRF's built-in `TokenAuthentication`) is fine for simple service-to-service cases but lacks expiry — avoid for user-facing auth.
+- Object-level permissions (a user can only edit their own resource) belong in a custom `permissions.BasePermission` subclass, not scattered `if request.user != obj.owner` checks in view bodies.
+
+## Filtering, pagination, throttling
+- Use `django-filter`'s `DjangoFilterBackend` for queryset filtering instead of hand-parsing query params in the view.
+- Every list endpoint should be paginated by default (`DEFAULT_PAGINATION_CLASS` set globally) — unpaginated list endpoints are a common source of production incidents as data grows.
+- Add throttling (`DEFAULT_THROTTLE_CLASSES`/`DEFAULT_THROTTLE_RATES`) on public or auth-sensitive endpoints (login, password reset, registration) to blunt brute-force and scraping.
+
+## API conventions
+- Version the API from day one (`/api/v1/...`) even if there's only one version currently — retrofitting versioning later is painful.
+- Consistent error response shape across the API (DRF's default `{"detail": "..."}` or a custom envelope) — don't let different views return differently shaped errors.
+- Document endpoints with `drf-spectacular` (OpenAPI/Swagger) rather than hand-maintained API docs that drift out of sync.
+
+## Review checklist
+When reviewing DRF code: check every view/viewset has explicit permissions, list endpoints are paginated, querysets are optimized for the serializer's related-field access, and object-level ownership checks exist wherever a user can access another user's resource by ID.

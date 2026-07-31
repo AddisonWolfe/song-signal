@@ -1,0 +1,59 @@
+---
+description: Django project layout, app organization, and settings-per-environment conventions. Apply when setting up or reorganizing a Django project, or editing settings.
+globs: ["**/settings/**/*.py", "**/settings.py", "**/manage.py", "**/apps.py", "**/urls.py"]
+alwaysApply: false
+---
+
+# Django Project Structure Standards
+
+## Core rule
+Follow the twelve-factor app principles: config comes from environment variables, each module/app has one clear responsibility, and dev/staging/prod are the same codebase with different config — never diverging code paths.
+
+## Recommended layout
+```
+project_root/
+  manage.py
+  config/                  # project-level settings, not an "app"
+    __init__.py
+    settings/
+      base.py               # shared settings
+      development.py        # imports base, adds debug/local config
+      production.py         # imports base, adds security/perf config
+      staging.py
+    urls.py
+    wsgi.py
+    asgi.py
+  apps/
+    users/
+      migrations/
+      models.py
+      serializers.py
+      views.py
+      urls.py
+      admin.py
+      tests/
+    <feature_app>/
+  static/
+  templates/
+  requirements/ or pyproject.toml
+  .env.example
+```
+
+Group all custom apps under an `apps/` directory rather than scattering them at the project root — keeps `manage.py`'s directory clean as the project grows past 3-4 apps.
+
+## Settings
+- Split settings by environment (`base.py` + `development.py`/`production.py`/`staging.py`) rather than one settings file with `if DEBUG` branches everywhere.
+- Every environment-specific value (`SECRET_KEY`, `DATABASE_URL`, `ALLOWED_HOSTS`, third-party API keys) comes from environment variables, loaded via `django-environ` or `python-decouple` — never hardcoded, never committed.
+- `DEBUG = False` must be the production default; it should require an explicit environment variable to turn on, not the reverse.
+
+## App design
+- One app per business domain/feature, not per model. An app should be small enough to describe in one sentence ("handles user authentication and profiles").
+- Fat models, thin views: business logic belongs in model methods, custom managers, or a `services.py` module — not sprawling across views.
+- Use Django's app config (`apps.py`) for app-level signals/setup rather than importing side-effecting code in `models.py`.
+
+## Static/media and templates
+- `STATIC_ROOT`/`MEDIA_ROOT` configured per environment; in production these are served by a CDN or dedicated static file host, not Django itself.
+- Templates namespaced per app (`templates/<app_name>/template.html`) to avoid name collisions as the project grows.
+
+## Review checklist
+When reviewing Django project structure: confirm settings are split by environment, confirm no secrets are hardcoded in `settings/base.py`, check that apps are scoped to a single domain, and flag any business logic living in views that belongs in models/services.

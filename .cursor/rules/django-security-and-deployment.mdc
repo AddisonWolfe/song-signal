@@ -1,0 +1,46 @@
+---
+description: Django production security checklist and deployment steps. Apply when preparing a Django app for deployment, editing production settings, or reviewing security.
+globs: ["**/settings/production.py", "**/settings.py", "Dockerfile", "**/*.env.example"]
+alwaysApply: false
+---
+
+# Django Security & Deployment Standards
+
+## Security checklist (non-negotiable)
+- `DEBUG = False` in production, enforced via environment variable, never a hardcoded default that could accidentally ship as `True`.
+- Run `python manage.py check --deploy` before every production deploy — it flags missing security settings automatically. Treat every warning as a blocker, not a suggestion.
+- Keep Django on the latest supported minor version; unpatched Django versions are the single most common root cause in Django CVEs.
+- `SECRET_KEY` from an environment variable, never committed to source control, rotated if it's ever been exposed.
+- `ALLOWED_HOSTS` explicitly set to the real production domain(s) — never `["*"]` in production.
+
+## Transport and cookie security
+- `SECURE_SSL_REDIRECT = True`, force all traffic to HTTPS.
+- `SESSION_COOKIE_SECURE = True` and `CSRF_COOKIE_SECURE = True` so cookies are never sent over plain HTTP.
+- `SECURE_HSTS_SECONDS` set (e.g., 31536000) with `SECURE_HSTS_INCLUDE_SUBDOMAINS` and `SECURE_HSTS_PRELOAD` once HTTPS is confirmed stable.
+- `X_FRAME_OPTIONS = "DENY"` unless the app intentionally needs to be framed.
+
+## Dependency and code hygiene
+- `pip-audit` (or equivalent) wired into CI so vulnerable dependencies fail the build, not just get noticed later.
+- No secrets, API keys, or credentials in the repo — including test fixtures and example `.env` files (use clearly fake placeholder values in `.env.example`).
+- CSRF protection left enabled (`CsrfViewMiddleware`) — don't disable it to "make the API easier to test."
+- User-uploaded file handling validates file type/size server-side, not just via client-side `accept` attributes; media files served from a separate domain/CDN, not the app's own domain, to avoid stored-content XSS.
+
+## Deployment checklist
+Run before every production deploy, in this order:
+1. `python manage.py check --deploy`
+2. `python manage.py migrate --plan` (review, don't just run blind)
+3. `python manage.py test --noinput` (or the project's pytest suite)
+4. `python manage.py collectstatic --dry-run --noinput`
+5. Then the real `migrate` and `collectstatic`.
+
+## Logging and observability
+- Structured logging (JSON formatter) shipped to a log aggregator — no bare `print()` statements in production code paths.
+- Error tracking (e.g., Sentry) wired in so unhandled exceptions surface immediately rather than being discovered from user reports.
+
+## Infrastructure
+- Use Docker for reproducible deploys; a multi-stage build that doesn't ship dev dependencies or the source `.git` directory into the final image.
+- Static/media files served via a CDN or dedicated object storage (S3, DigitalOcean Spaces), not through Django's own process in production.
+- Database migrations run as a distinct deploy step before the new app version starts serving traffic, not as an implicit side effect of app startup.
+
+## Review checklist
+Before signing off on a Django app as production-ready: confirm `check --deploy` passes clean, confirm secrets are environment-sourced, confirm HTTPS/cookie/HSTS settings are set, confirm CI has a dependency-audit step, and confirm logging doesn't rely on `print()`.

@@ -1,0 +1,40 @@
+---
+description: Django ORM query optimization, model design, and safe migration practices. Apply when writing models.py, querysets, or migrations.
+globs: ["**/models.py", "**/migrations/**/*.py", "**/managers.py"]
+alwaysApply: false
+---
+
+# Django ORM & Migrations Standards
+
+## Query optimization
+- Every queryset that feeds a template, serializer, or loop must be checked for N+1 queries. Use `select_related` for forward foreign keys / one-to-one, `prefetch_related` for reverse foreign keys / many-to-many.
+- Use `only()`/`defer()` to limit fetched columns on wide models when only a few fields are needed.
+- Use `values()`/`values_list()` when you need plain data, not model instances (cheaper, avoids instantiation overhead).
+- Use `exists()` instead of `if queryset:` or `len(queryset) > 0` when only checking for presence.
+- Use `bulk_create()`/`bulk_update()` for batch operations instead of looping and calling `.save()` per object.
+- Flag any raw SQL string interpolation — use `models.F()` expressions, `Q()` objects, or parameterized `.raw()` queries instead of building SQL strings by hand.
+
+## Model design
+- Business logic belongs on the model (custom methods) or a custom manager/queryset, not duplicated across views.
+- Custom managers/querysets for reusable filtering logic:
+
+```python
+class PublishedManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(status="published")
+```
+
+- Favor empty string (`""`) over `NULL` for optional string/text fields per Django convention (`null=False, blank=True`); reserve `null=True` for non-string fields (dates, numbers, foreign keys) where "no value" is meaningfully distinct from empty.
+- Always define `__str__` on models for readable admin/shell output.
+- Add database-level constraints (`UniqueConstraint`, `CheckConstraint`) for invariants that must hold regardless of which code path writes to the table — don't rely on serializer/form validation alone for data integrity.
+- Add indexes (`db_index=True` or `Meta.indexes`) on fields used in frequent filters/lookups, especially foreign keys used in `WHERE` clauses beyond the automatic FK index.
+
+## Migrations
+- Migrations are code: review them in PRs like any other change, and never hand-edit a migration that has already been applied in production — write a new one instead.
+- Run `python manage.py makemigrations --check --dry-run` in CI to catch model changes that don't have a corresponding migration.
+- For data migrations (backfills), write them as separate migration files using `RunPython`, with a reversible function where practical.
+- Large table alterations (adding a non-nullable column, changing a column type) on production-scale tables should be split into safe steps: add nullable → backfill → add `NOT NULL` constraint, to avoid long table locks.
+- Run `python manage.py migrate --plan` before applying migrations in any shared environment to see exactly what will run.
+
+## Review checklist
+When reviewing model/migration changes: check for missing `select_related`/`prefetch_related` on new queries touching related objects, missing indexes on new filterable fields, migrations that could lock a large table, and any raw SQL that isn't parameterized.
